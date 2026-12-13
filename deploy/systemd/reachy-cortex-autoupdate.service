@@ -1,0 +1,11 @@
+[Unit]
+Description=Automated Nix HEAD pin-bumper, canary qualification, idle-gated rollout & <2s rollback for Reachy Cortex (#18)
+After=podman.socket
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/bigs-runtime/workspaces/services/reachy-nix-experiment
+Environment="PATH=/home/danny/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/usr/bin/env uv run --script /srv/bigs-runtime/workspaces/services/reachy-nix-experiment/scripts/reachy-cortex-autoupdate.py --update-pins
+TimeoutStartSec=3600
+UMask=0077

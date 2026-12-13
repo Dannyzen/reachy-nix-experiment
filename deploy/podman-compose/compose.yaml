@@ -1,0 +1,146 @@
+# Rootless Podman + NVIDIA CDI compose stack for Nix-built Reachy Cortex OCI images (#11 / rc-hxn.11)
+# Uses shared /nix/store layers in /srv/bigs-runtime/podman, read-only /srv/bigs-runtime/models,
+# NVIDIA CDI GPU injection (nvidia.com/gpu=all), and NetBird/loopback-scoped bindings.
+#
+# Set REACHY_SYSTEM1_PORT / REACHY_SYSTEM2_PORT / REACHY_VISION_PORT / REACHY_PERCEPTION_PORT /
+# REACHY_ROUTER_PORT (or use deploy/podman-compose/canary.env) to run side-by-side canary
+# qualification while live :8765 serves active voice sessions.
+
+services:
+  reachy-system1:
+    image: ${REACHY_LLAMACPP_IMAGE:-localhost/reachy-llamacpp:stable}
+    restart: unless-stopped
+    security_opt:
+      - label=disable
+    devices:
+      - nvidia.com/gpu=all
+    volumes:
+      - /srv/bigs-runtime/models:/models:ro
+    ports:
+      - "127.0.0.1:${REACHY_SYSTEM1_PORT:-8095}:8095"
+    command:
+      - llama-server
+      - --model
+      - /models/reachy-cortex/gemma-4-e2b/gemma-4-E2B_q4_0-it.gguf
+      - --alias
+      - gemma-4-e2b-it-qat-q4_0
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8095"
+      - --n-gpu-layers
+      - all
+      - --flash-attn
+      - "on"
+      - -c
+      - "4096"
+      - --parallel
+      - "1"
+      - --cache-type-k
+      - q8_0
+      - --cache-type-v
+      - q8_0
+      - --reasoning
+      - "off"
+      - --reasoning-budget
+      - "0"
+      - --metrics
+      - --slots
+      - --jinja
+      - --no-ui
+
+  reachy-system2:
+    image: ${REACHY_LLAMACPP_IMAGE:-localhost/reachy-llamacpp:stable}
+    profiles: ["full-gpu"]
+    restart: unless-stopped
+    security_opt:
+      - label=disable
+    devices:
+      - nvidia.com/gpu=all
+    volumes:
+      - /srv/bigs-runtime/models:/models:ro
+    ports:
+      - "127.0.0.1:${REACHY_SYSTEM2_PORT:-8096}:8096"
+    command:
+      - llama-server
+      - --model
+      - /models/reachy-cortex/qwen4-35b/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+      - --mmproj
+      - /models/reachy-cortex/qwen4-35b/mmproj-BF16.gguf
+      - --alias
+      - qwen4-35b-a3b-ud-iq4_xs
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8096"
+      - --n-gpu-layers
+      - all
+      - --flash-attn
+      - "on"
+      - -c
+      - "65536"
+      - --parallel
+      - "1"
+      - --cache-type-k
+      - q8_0
+      - --cache-type-v
+      - q8_0
+      - --reasoning
+      - "off"
+      - --reasoning-budget
+      - "0"
+      - --metrics
+      - --slots
+      - --jinja
+      - --no-ui
+
+  reachy-perception:
+    image: ${REACHY_CORTEX_IMAGE:-localhost/reachy-cortex:stable}
+    restart: unless-stopped
+    network_mode: host
+    security_opt:
+      - label=disable
+    volumes:
+      - /srv/bigs-runtime/workspaces/services/reachy-cortex-sim-state:/var/lib/reachy-cortex:rw
+    command:
+      - reachy-cortex-perception
+      - --host
+      - 127.0.0.1
+      - --port
+      - "${REACHY_PERCEPTION_PORT:-8766}"
+      - --extractor-url
+      - "http://127.0.0.1:${REACHY_VISION_UPSTREAM_PORT:-8093}/v1/extract"
+      - --embedding-endpoint
+      - "http://127.0.0.1:${REACHY_EMBEDDING_UPSTREAM_PORT:-8097}/v1/embeddings"
+      - --db-path
+      - /var/lib/reachy-cortex/compose-perception.sqlite3
+
+  reachy-router:
+    image: ${REACHY_CORTEX_IMAGE:-localhost/reachy-cortex:stable}
+    restart: unless-stopped
+    network_mode: host
+    security_opt:
+      - label=disable
+    depends_on:
+      - reachy-system1
+      - reachy-perception
+    command:
+      - reachy-cortex-router
+      - --host
+      - "${REACHY_BIND_HOST:-127.0.0.1}"
+      - --port
+      - "${REACHY_ROUTER_PORT:-8765}"
+      - --system1-url
+      - "http://127.0.0.1:${REACHY_SYSTEM1_PORT:-8095}/v1/chat/completions"
+      - --system2-url
+      - "http://127.0.0.1:${REACHY_SYSTEM2_UPSTREAM_PORT:-8096}/v1/chat/completions"
+      - --asr-url
+      - "http://127.0.0.1:${REACHY_ASR_UPSTREAM_PORT:-8098}/v1/audio/transcriptions"
+      - --tts-mode
+      - http
+      - --tts-url
+      - "http://127.0.0.1:${REACHY_TTS_UPSTREAM_PORT:-8100}/v1/audio/speech"
+      - --turn-detect-url
+      - "http://127.0.0.1:${REACHY_ASR_UPSTREAM_PORT:-8098}/v1/audio/turn-detect"
+      - --world-state-url
+      - "http://127.0.0.1:${REACHY_PERCEPTION_PORT:-8766}/v1/world-state"

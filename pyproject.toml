@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reachy-nix-experiment"
+version = "0.1.0"
+description = "Experimental Nix Flake, NixOS CM4 module, nix2container CUDA SM86/CDI builders, Nix HEAD autoupdater, and 15-test Nix vs. Debian 13 A/B benchmark suite for Reachy Mini"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "websockets>=14.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.9.0",
+]
+
+[tool.uv]
+managed = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reachy_nix_experiment"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

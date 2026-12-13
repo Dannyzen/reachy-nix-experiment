@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Nix HEAD pin-bumper & idle-gated container rollout timer for Reachy Cortex (#18)
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+Persistent=true
+RandomizedDelaySec=120
+Unit=reachy-cortex-autoupdate.service
+
+[Install]
+WantedBy=timers.target
